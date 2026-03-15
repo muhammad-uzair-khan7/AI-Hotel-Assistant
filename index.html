@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Hotel Chat Widget</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --gold:#C9A96E;--gold-light:#E8D5B0;--gold-dark:#8B6F47;
+  --ink:#1a1612;--ink-soft:#4a4540;--ink-muted:#9a9590;
+  --cream:#FAF8F4;--cream-dark:#F0EDE6;--surface:#FFFFFF;
+  --border:rgba(201,169,110,0.25);--border-strong:rgba(201,169,110,0.5);
+}
+body{
+  min-height:100vh;
+  background:#f5f3ef;
+  font-family:'Montserrat',sans-serif;
+}
+
+/* ── Launcher button ── */
+#chat-launcher{
+  position:fixed;bottom:2rem;right:2rem;
+  width:60px;height:60px;border-radius:50%;
+  background:linear-gradient(135deg,#C9A96E,#8B6F47);
+  border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 24px rgba(139,111,71,0.4);
+  transition:transform 0.2s,box-shadow 0.2s;
+  z-index:1000;
+}
+#chat-launcher:hover{transform:scale(1.07);box-shadow:0 6px 32px rgba(139,111,71,0.5)}
+#chat-launcher svg{width:26px;height:26px;fill:white}
+
+/* ── Chat window ── */
+#chat-window{
+  position:fixed;bottom:5.5rem;right:2rem;
+  width:380px;height:580px;
+  background:var(--surface);
+  border:0.5px solid var(--border-strong);
+  border-radius:4px;
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  transform:scale(0.92) translateY(20px);
+  opacity:0;pointer-events:none;
+  transition:all 0.28s cubic-bezier(0.34,1.56,0.64,1);
+  z-index:999;
+  box-shadow:0 16px 64px rgba(26,22,18,0.18);
+}
+#chat-window.open{
+  transform:scale(1) translateY(0);
+  opacity:1;pointer-events:all;
+}
+
+/* ── Header ── */
+.cw-header{
+  background:var(--ink);
+  padding:1.25rem 1.5rem;
+  display:flex;align-items:center;gap:12px;
+  flex-shrink:0;
+}
+.cw-logo{
+  width:36px;height:36px;border-radius:50%;
+  border:1px solid var(--gold);
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Cormorant Garamond',serif;
+  font-size:14px;font-weight:400;color:var(--gold);letter-spacing:1px;
+}
+.cw-title{flex:1}
+.cw-title p{
+  font-family:'Montserrat',sans-serif;font-size:12px;font-weight:500;
+  color:var(--gold);letter-spacing:2px;text-transform:uppercase;
+}
+.cw-title span{
+  font-family:'Cormorant Garamond',serif;font-size:11px;font-weight:300;
+  color:rgba(255,255,255,0.45);letter-spacing:0.5px;
+}
+.cw-close{
+  background:none;border:none;cursor:pointer;
+  color:rgba(255,255,255,0.4);font-size:18px;line-height:1;
+  padding:4px;transition:color 0.15s;
+}
+.cw-close:hover{color:var(--gold)}
+
+/* ── Gold divider ── */
+.cw-divider{
+  height:1px;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent);
+  flex-shrink:0;
+}
+
+/* ── Messages area ── */
+.cw-messages{
+  flex:1;overflow-y:auto;padding:1.25rem;
+  display:flex;flex-direction:column;gap:12px;
+  background:var(--cream);
+  scroll-behavior:smooth;
+}
+.cw-messages::-webkit-scrollbar{width:3px}
+.cw-messages::-webkit-scrollbar-track{background:transparent}
+.cw-messages::-webkit-scrollbar-thumb{background:var(--gold-light);border-radius:2px}
+
+/* ── Message bubbles ── */
+.msg{
+  display:flex;flex-direction:column;
+  max-width:82%;
+  animation:msgIn 0.22s ease;
+}
+@keyframes msgIn{
+  from{opacity:0;transform:translateY(8px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.msg.bot{align-self:flex-start}
+.msg.user{align-self:flex-end}
+.msg-bubble{
+  padding:10px 14px;
+  font-family:'Montserrat',sans-serif;font-size:12.5px;
+  font-weight:400;line-height:1.65;
+}
+.msg.bot .msg-bubble{
+  background:var(--surface);
+  border:0.5px solid var(--border);
+  border-radius:0 8px 8px 8px;
+  color:var(--ink);
+}
+.msg.user .msg-bubble{
+  background:var(--ink);
+  color:var(--cream);
+  border-radius:8px 0 8px 8px;
+}
+.msg-time{
+  font-family:'Montserrat',sans-serif;font-size:10px;
+  color:var(--ink-muted);margin-top:3px;letter-spacing:0.3px;
+}
+.msg.user .msg-time{text-align:right}
+.msg-sender{
+  font-family:'Montserrat',sans-serif;font-size:10px;font-weight:500;
+  color:var(--gold-dark);letter-spacing:1px;text-transform:uppercase;
+  margin-bottom:3px;
+}
+
+/* ── Quick chips ── */
+.quick-chips{
+  display:flex;flex-wrap:wrap;gap:6px;
+  padding:0.75rem 1.25rem;
+  background:var(--cream);flex-shrink:0;
+  border-top:0.5px solid var(--border);
+}
+.chip{
+  font-family:'Montserrat',sans-serif;font-size:11px;font-weight:400;
+  color:var(--gold-dark);
+  border:0.5px solid var(--border-strong);
+  background:var(--surface);
+  padding:5px 12px;border-radius:2px;
+  cursor:pointer;transition:all 0.15s;letter-spacing:0.3px;
+}
+.chip:hover{background:var(--ink);color:var(--gold-light);border-color:var(--ink)}
+
+/* ── Input footer ── */
+.cw-footer{
+  background:var(--surface);
+  border-top:0.5px solid var(--border);
+  padding:0.9rem 1rem;
+  display:flex;align-items:center;gap:8px;
+  flex-shrink:0;
+}
+#chat-input{
+  flex:1;
+  border:0.5px solid var(--border);
+  border-radius:2px;
+  padding:9px 12px;
+  font-family:'Montserrat',sans-serif;font-size:12.5px;color:var(--ink);
+  background:var(--cream);outline:none;
+  transition:border-color 0.15s;
+}
+#chat-input::placeholder{color:var(--ink-muted)}
+#chat-input:focus{border-color:var(--gold)}
+#send-btn{
+  width:36px;height:36px;border-radius:2px;
+  background:var(--ink);border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:background 0.15s;flex-shrink:0;
+}
+#send-btn:hover{background:var(--gold-dark)}
+#send-btn svg{width:14px;height:14px;fill:var(--gold-light)}
+
+/* ── Typing indicator ── */
+.typing-indicator{
+  display:flex;gap:4px;padding:12px 14px;align-items:center;
+}
+.typing-indicator span{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--gold);display:block;
+  animation:bounce 1.2s infinite;
+}
+.typing-indicator span:nth-child(2){animation-delay:0.2s}
+.typing-indicator span:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{
+  0%,60%,100%{transform:translateY(0)}
+  30%{transform:translateY(-5px)}
+}
+
+/* ── Ornament ── */
+.ornament{
+  text-align:center;font-size:13px;color:var(--gold);
+  letter-spacing:4px;padding:4px 0;opacity:0.6;
+}
+
+/* ── Mobile responsive ── */
+@media(max-width:440px){
+  #chat-window{
+    width:calc(100vw - 2rem);
+    right:1rem;bottom:5rem;
+    height:70vh;
+  }
+  #chat-launcher{bottom:1.25rem;right:1rem}
+}
+</style>
+</head>
+<body>
+
+<!-- ── Chat Window ── -->
+<div id="chat-window">
+  <div class="cw-header">
+    <div class="cw-logo">A</div>
+    <div class="cw-title">
+      <p>Aria</p>
+      <span>Your personal concierge</span>
+    </div>
+    <button class="cw-close" onclick="toggleChat()">&#10005;</button>
+  </div>
+  <div class="cw-divider"></div>
+
+  <div class="cw-messages" id="messages">
+    <div class="ornament">&#10022; &nbsp; &#10022; &nbsp; &#10022;</div>
+    <div class="msg bot">
+      <div class="msg-sender">Aria</div>
+      <div class="msg-bubble">Good evening. I'm Aria, your personal concierge at The Aldwick. How may I assist you today?</div>
+      <div class="msg-time" id="greeting-time"></div>
+    </div>
+  </div>
+
+  <div class="quick-chips" id="chips">
+    <button class="chip" onclick="sendChip('I would like to book a room')">Book a room</button>
+    <button class="chip" onclick="sendChip('What amenities do you offer?')">Amenities</button>
+    <button class="chip" onclick="sendChip('I need to cancel my booking')">Cancel booking</button>
+    <button class="chip" onclick="sendChip('What is your check-in time?')">Check-in time</button>
+  </div>
+
+  <div class="cw-footer">
+    <input
+      id="chat-input"
+      type="text"
+      placeholder="How may I assist you..."
+      onkeydown="if(event.key==='Enter'){event.preventDefault();sendMessage();}"
+    />
+    <button id="send-btn" type="button" onclick="sendMessage()">
+      <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ── Launcher Button ── -->
+<button id="chat-launcher" onclick="toggleChat()">
+  <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
+</button>
+
+<script>
+  /* ── CONFIG — change this to your deployed backend URL ── */
+  const API_URL = 'http://127.0.0.1:4444';
+
+  let isOpen = false;
+  let conversationHistory = [];
+  let isTyping = false;
+  let chipsHidden = false;
+
+  /* Set greeting time on load */
+  document.getElementById('greeting-time').textContent = getTime();
+
+  function toggleChat() {
+    isOpen = !isOpen;
+    document.getElementById('chat-window').classList.toggle('open', isOpen);
+    if (isOpen) document.getElementById('chat-input').focus();
+  }
+
+  function getTime() {
+    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function addMessage(text, role) {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    div.innerHTML = `
+      ${role === 'bot' ? '<div class="msg-sender">Aria</div>' : ''}
+      <div class="msg-bubble">${text}</div>
+      <div class="msg-time">${getTime()}</div>
+    `;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function showTyping() {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    div.id = 'typing-msg';
+    div.innerHTML = `
+      <div class="msg-sender">Aria</div>
+      <div class="msg-bubble">
+        <div class="typing-indicator">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    `;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function removeTyping() {
+    const t = document.getElementById('typing-msg');
+    if (t) t.remove();
+  }
+
+  function hideChips() {
+    if (!chipsHidden) {
+      document.getElementById('chips').style.display = 'none';
+      chipsHidden = true;
+    }
+  }
+
+  // Fetch with a manual timeout so we never hit the browser's silent default
+  async function fetchWithTimeout(url, options, ms = 60000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Render a styled confirmation/cancellation card instead of plain text
+  function addConfirmationCard(data, type) {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+
+    const isCancel = type === 'cancel';
+    const color = isCancel ? '#c0392b' : 'var(--gold-dark)';
+    const icon  = isCancel ? '✕' : '✓';
+    const title = isCancel ? 'Booking Cancelled' : 'Booking Confirmed';
+
+    // Build rows only for fields that exist
+    const rows = [];
+    if (data.booking_id || data.id)   rows.push(['Booking ID',   data.booking_id ?? data.id]);
+    if (data.first_name)              rows.push(['Guest',         `${data.first_name} ${data.last_name ?? ''}`]);
+    if (data.room_number)             rows.push(['Room',          `#${data.room_number} — ${data.room_type ?? 'Standard'}`]);
+    if (data.check_in_date)           rows.push(['Check-in',      data.check_in_date]);
+    if (data.check_out_date)          rows.push(['Check-out',     data.check_out_date]);
+    if (data.cancelled_count != null) rows.push(['Status',        'Successfully cancelled']);
+
+    const rowsHTML = rows.map(([label, val]) => `
+      <div style="display:flex;justify-content:space-between;padding:5px 0;
+        border-bottom:0.5px solid var(--border);font-size:11.5px;">
+        <span style="color:var(--ink-muted)">${label}</span>
+        <span style="color:var(--ink);font-weight:500">${val}</span>
+      </div>`).join('');
+
+    div.innerHTML = `
+      <div class="msg-sender">Aria</div>
+      <div class="msg-bubble" style="padding:0;overflow:hidden;min-width:220px;">
+        <div style="background:var(--ink);padding:10px 14px;display:flex;align-items:center;gap:8px;">
+          <span style="width:20px;height:20px;border-radius:50%;background:${color};
+            display:flex;align-items:center;justify-content:center;
+            font-size:11px;color:#fff;flex-shrink:0;">${icon}</span>
+          <span style="font-family:'Cormorant Garamond',serif;font-size:14px;
+            color:var(--gold);letter-spacing:0.5px;">${title}</span>
+        </div>
+        <div style="padding:8px 14px 10px;">${rowsHTML}</div>
+      </div>
+      <div class="msg-time">${getTime()}</div>`;
+
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text || isTyping) return;
+
+    input.value = '';
+    hideChips();
+    addMessage(text, 'user');
+    conversationHistory.push({ role: 'user', content: text });
+
+    isTyping = true;
+    showTyping();
+
+    try {
+      const response = await fetchWithTimeout(`${API_URL}/vapi-webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: {
+            type: 'conversation-update',
+            conversation: conversationHistory
+          }
+        })
+      }, 60000); // 60s — enough for LangChain agent cold start
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const data = await response.json();
+      const reply = data.response || "I'm sorry, I couldn't process that request.";
+
+      removeTyping();
+
+      // Detect booking/cancellation payloads and render a card instead of plain text
+      if (data.booking_data && data.booking_data.id) {
+        addConfirmationCard(data.booking_data, 'booking');
+      } else if (data.booking_data && data.booking_data.cancelled_count != null) {
+        addConfirmationCard(data.booking_data, 'cancel');
+      } else {
+        addMessage(reply, 'bot');
+      }
+
+      conversationHistory.push({ role: 'assistant', content: reply });
+
+    } catch (e) {
+      removeTyping();
+      const msg = e.name === 'AbortError'
+        ? "I apologise — the request took too long. Please try again."
+        : "I apologise — I'm having a little difficulty connecting at the moment. Please try again shortly.";
+      addMessage(msg, 'bot');
+      console.error('Chat error:', e);
+    }
+
+    isTyping = false;
+  }
+
+  function sendChip(text) {
+    document.getElementById('chat-input').value = text;
+    sendMessage();
+  }
+</script>
+
+</body>
+</html>
