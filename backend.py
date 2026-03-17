@@ -6,6 +6,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import os
+from yagmail import SMTP
 from dotenv import load_dotenv
 
 load_dotenv(".env")
@@ -44,6 +45,7 @@ class ScheduleBookingResponse(BaseModel):
 class CancelBooking(BaseModel):
     booking_id: int | None = None
     first_name: str
+    email: str | None = None
 
 class CancelBookingResponse(BaseModel):
     cancelled_count: int
@@ -235,18 +237,18 @@ def get_agent():
 
 @app.post("/vapi-webhook")
 def vapi_webhook(payload: VAPIRequest):
-    """
-    Chat widget and VAPI both POST here.
-    - Full conversation history passed so multi-turn booking works.
-    - Returns booking_data so the frontend can render a confirmation card.
-    """
     conversation = payload.message.get("conversation", [])
+    msg_type = payload.message.get("type", "")
+
+    # VAPI sends end-of-call reports — just acknowledge them
+    if msg_type in ("end-of-call-report", "hang", "speech-update", "status-update"):
+        return {"response": "ok"}
 
     history = []
     user_text = ""
     for turn in conversation:
         role = turn.get("role", "")
-        content = turn.get("content", "")
+        content = turn.get("content", "") or turn.get("message", "")
         if role == "user":
             user_text = content
             history.append(("human", content))
@@ -264,7 +266,6 @@ def vapi_webhook(payload: VAPIRequest):
 
     output = result.get("output", "Sorry, I couldn't process that.")
 
-    # Surface booking/cancel tool output so frontend can render a card
     booking_data = None
     for step in result.get("intermediate_steps", []):
         tool_name = step[0].tool if hasattr(step[0], "tool") else ""
@@ -296,18 +297,58 @@ def schedule_booking(first_name: str, last_name: str, email: str, check_in_date:
             check_out_date=dt.date.fromisoformat(check_out_date),
         )
         result = _schedule_booking_logic(req, db)
+        date_diff = (req.check_out_date - req.check_in_date).days
+        cost_func = date_diff * 350
+        subject = "Booking Confirmation - [Hotel Name]"
+        content = f"""
+        <h2>Thankyou for booking a room in our hotel</h2>
+        Dear {req.first_name},
+
+We are happy to announce that your reservation in our hotel is confirmed!
+
+Below are the complete details of your booking:
+
+Booking details
+
+Booking Number: 
+Check-in date: {req.check_in_date}
+Check-out date: {req.check_out_date}
+Guest information
+
+First Name: {req.first_name}
+Last Name: {req.last_name}
+Email: {req.email}
+Payment Information:
+
+Total Amount: {cost_func}
+We anticipate your stay with us!
+
+How to find us: ABC Road, Pluto
+
+Got a question? Call us: [hotel phone number]
+        """
+        yag = SMTP(user=os.getenv("EMAIL_USER"), password=os.getenv("EMAIL_PASS"))
+        yag.send(to = req.email , subject= subject, contents= content)
         return result.model_dump()
     finally:
         db.close()
 
 
 @tool
-def cancel_booking(first_name: str, booking_id: int | None = None) -> dict:
+def cancel_booking(first_name: str, booking_id: int | None = None, email: str | None = None) -> dict:
     """Cancel a hotel booking by guest first name and optionally a booking ID."""
     db = next(get_db())
     try:
-        req = CancelBooking(first_name=first_name, booking_id=booking_id)
+        req = CancelBooking(first_name=first_name, booking_id=booking_id, email=email)
         result = _cancel_booking_logic(req, db)
+        subject = "Booking cancelling confirmation"
+        content = f"""
+                   We hereby confirm that your booking {req.booking_id} with name {req.first_name} has been cancelled!
+                   If you have any sort of query regarding our hotel, feel free to ask us!         
+                   """
+        if req.email:
+            yag = SMTP(user=os.getenv("EMAIL_USER"), password=os.getenv("EMAIL_PASS"), oauth2_file=False)
+            yag.send(to=req.email, subject=subject, contents=content)
         return result.model_dump()
     finally:
         db.close()
